@@ -110,11 +110,13 @@ def run_config(optimizer, iterations: int) -> Dict[str, Any]:
     func = optimizer.objective
     named = func if hasattr(func, "__qualname__") else type(func)
     return {
+        "kind": "nio",
         "optimizer": f"{type(optimizer).__module__}.{type(optimizer).__qualname__}",
         "bounds": [list(b) for b in optimizer.bounds],
         "population_size": int(optimizer.population_size),
         "iterations": int(iterations),
         "objective": f"{getattr(named, '__module__', '?')}.{named.__qualname__}",
+        "constructor": getattr(optimizer, "_swarmopt_constructor_config", {}),
         "swarmopt_version": __version__,
     }
 

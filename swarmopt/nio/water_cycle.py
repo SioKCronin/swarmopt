@@ -25,6 +25,8 @@ from dataclasses import dataclass
 from enum import Enum
 from typing import Callable, List, Sequence, Tuple
 
+from .base import capture_constructor_config
+
 Vector = List[float]
 Objective = Callable[[Vector], float]
 
@@ -98,6 +100,7 @@ class WaterBody:
     liquid_type: LiquidType = LiquidType.FRESH_WATER
 
 
+@capture_constructor_config
 class WaterCycleAlgorithm:
     """Water Cycle Algorithm for continuous optimization.
     

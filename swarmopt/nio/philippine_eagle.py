@@ -13,6 +13,8 @@ from dataclasses import dataclass
 from enum import Enum
 from typing import Callable, List, Sequence, Tuple
 
+from .base import capture_constructor_config
+
 Vector = List[float]
 Objective = Callable[[Vector], float]
 
@@ -45,6 +47,7 @@ class Eagle:
     operator: Operator
 
 
+@capture_constructor_config
 class PhilippineEagleOptimization:
     """Implementation of the Philippine Eagle Optimization Algorithm."""
 

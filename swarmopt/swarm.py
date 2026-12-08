@@ -1189,7 +1189,9 @@ class Particle:
                     # Enforce boundary after setting neighbor position
                     if self.swarm.use_respect_boundary:
                         self.pos = self._enforce_respect_boundary(self.pos)
-                    self.best_cost = best_neighbor[0][1]
+                    # Trusted messages can carry claimed costs; the copied
+                    # coordinate must earn its own personal/global best.
+                    self.best_cost = self.swarm._cost(self.pos)
                     self.best_pos = self.pos.copy()
 
             self.velocity = (current_w * self.velocity) + (self.cognitive_weight() + self.global_weight())

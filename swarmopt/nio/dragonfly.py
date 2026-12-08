@@ -14,6 +14,8 @@ import random
 from dataclasses import dataclass
 from typing import Callable, List, Sequence, Tuple
 
+from .base import capture_constructor_config
+
 Vector = List[float]
 Objective = Callable[[Vector], float]
 
@@ -30,6 +32,7 @@ class Dragonfly:
     fitness: float
 
 
+@capture_constructor_config
 class DragonflyAlgorithm:
     """Dragonfly optimizer with prey interception-aware target planning."""
 
