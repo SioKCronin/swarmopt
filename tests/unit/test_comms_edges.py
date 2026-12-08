@@ -81,3 +81,10 @@ def test_spot_check_never_accepts_the_lie_cost():
     assert s.channel.spot_checks == s.messages_delivered
     assert all(p.local_best_cost > LIE_COST for p in s.swarm)
     assert s.best_cost > LIE_COST
+
+
+def test_sa_revalues_trusted_claim_before_promoting_global_best():
+    s = _swarm(algo="sa", liar_fraction=0.2, defense="trust", seed=1)
+    s.optimize()
+    assert s.best_cost > LIE_COST
+    assert np.isclose(s.best_cost, sphere(s.best_pos))

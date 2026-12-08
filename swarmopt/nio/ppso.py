@@ -17,6 +17,8 @@ import random
 from dataclasses import dataclass
 from typing import Callable, List, Sequence, Tuple
 
+from .base import capture_constructor_config
+
 Vector = List[float]
 Objective = Callable[[Vector], float]
 
@@ -38,6 +40,7 @@ class Particle:
     knowledge_gain: float = 0.0
 
 
+@capture_constructor_config
 class PPSO:
     """Proactive Particle Swarm Optimization algorithm."""
 

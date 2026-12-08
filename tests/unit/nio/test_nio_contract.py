@@ -38,9 +38,9 @@ class Interrupt(Exception):
     pass
 
 
-def build(name, seed=7):
+def build(name, seed=7, **kwargs):
     return OPTIMIZERS[name](objective=rastrigin, bounds=[(-5.12, 5.12)] * 3,
-                            population_size=10, seed=seed)
+                            population_size=10, seed=seed, **kwargs)
 
 
 @pytest.mark.parametrize("name", sorted(OPTIMIZERS))
@@ -82,6 +82,15 @@ def test_checkpoint_refuses_a_different_run():
         drive(build("de"), 5, checkpoint=store)
     with pytest.raises(CheckpointMismatch):
         drive(build("gwo"), 6, checkpoint=store)
+    with pytest.raises(CheckpointMismatch):
+        drive(build("gwo", seed=8), 5, checkpoint=store)
+
+
+def test_checkpoint_refuses_different_constructor_parameters():
+    store = MemoryCheckpoint()
+    drive(build("wca", num_rivers=1), 5, checkpoint=store)
+    with pytest.raises(CheckpointMismatch):
+        drive(build("wca", num_rivers=3), 5, checkpoint=store)
 
 
 def test_snapshot_refuses_foreign_objects():

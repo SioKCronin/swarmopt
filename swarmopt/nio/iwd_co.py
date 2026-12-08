@@ -24,6 +24,8 @@ from dataclasses import dataclass, field
 from enum import Enum
 from typing import Callable, Dict, List, Sequence, Tuple
 
+from .base import capture_constructor_config
+
 Vector = List[float]
 Objective = Callable[[Vector], float]
 
@@ -131,6 +133,7 @@ class WaterDrop:
     fitness: float = 0.0
 
 
+@capture_constructor_config
 class IWDCO:
     """Intelligent Water Drops algorithm for Continuous Optimization.
     

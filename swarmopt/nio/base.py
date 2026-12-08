@@ -10,11 +10,64 @@ from __future__ import annotations
 
 import math
 import random
+from functools import wraps
+from inspect import signature
 from dataclasses import dataclass, field
+from enum import Enum
 from typing import Callable, List, Optional, Sequence, Tuple
 
 Vector = List[float]
 Objective = Callable[[Sequence[float]], float]
+
+
+_CONFIG_SKIP = {"self", "objective", "bounds", "population_size"}
+
+
+def _plain_config(value):
+    """Stable, JSON-friendly representation of constructor-only settings."""
+    if value is None or isinstance(value, (bool, int, float, str)):
+        return value
+    if isinstance(value, Enum):
+        return {"enum": f"{type(value).__module__}.{type(value).__qualname__}", "name": value.name}
+    if isinstance(value, (list, tuple)):
+        return [_plain_config(item) for item in value]
+    if isinstance(value, dict):
+        return {str(key): _plain_config(val) for key, val in sorted(value.items(), key=lambda item: str(item[0]))}
+    return repr(value)
+
+
+def _constructor_config(arguments):
+    config = {}
+    for name, value in arguments.items():
+        if name in _CONFIG_SKIP or name == "args":
+            continue
+        if name == "kwargs":
+            for key, val in sorted(value.items()):
+                if key not in _CONFIG_SKIP:
+                    config[key] = _plain_config(val)
+            continue
+        config[name] = _plain_config(value)
+    return config
+
+
+def capture_constructor_config(cls):
+    """Record init-time knobs so checkpoint fingerprints reject different runs."""
+    init = cls.__init__
+    sig = signature(init)
+
+    @wraps(init)
+    def wrapped(self, *args, **kwargs):
+        bound = sig.bind(self, *args, **kwargs)
+        bound.apply_defaults()
+        init(self, *args, **kwargs)
+        inherited = getattr(self, "_swarmopt_constructor_config", {})
+        self._swarmopt_constructor_config = {
+            **inherited,
+            **_constructor_config(bound.arguments),
+        }
+
+    cls.__init__ = wrapped
+    return cls
 
 
 def sphere(position: Sequence[float]) -> float:
@@ -36,6 +89,10 @@ class Agent:
 class PopulationOptimizer:
     """Base class for continuous population metaheuristics."""
 
+    def __init_subclass__(cls, **kwargs) -> None:
+        super().__init_subclass__(**kwargs)
+        capture_constructor_config(cls)
+
     def __init__(
         self,
         objective: Objective = sphere,
@@ -52,6 +109,7 @@ class PopulationOptimizer:
         self.dimension = len(self.bounds)
         self.population_size = population_size
         self.random = random.Random(seed)
+        self._swarmopt_constructor_config = {"seed": _plain_config(seed)}
         self.population: List[Agent] = []
         self.best_position: Vector = []
         self.best_fitness: float = float("inf")

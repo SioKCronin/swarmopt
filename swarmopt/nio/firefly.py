@@ -15,6 +15,8 @@ import random
 from dataclasses import dataclass
 from typing import Callable, List, Sequence, Tuple
 
+from .base import capture_constructor_config
+
 Vector = List[float]
 Objective = Callable[[Vector], float]
 
@@ -31,6 +33,7 @@ class Firefly:
     intensity: float  # Objective function value (lower is better/brighter)
 
 
+@capture_constructor_config
 class FireflyAlgorithm:
     """
     Firefly Algorithm for multimodal optimization.

@@ -12,6 +12,8 @@ import random
 from dataclasses import dataclass
 from typing import Callable, List, Sequence, Tuple
 
+from .base import capture_constructor_config
+
 Vector = List[float]
 Objective = Callable[[Vector], float]
 
@@ -31,6 +33,7 @@ class Bat:
     fitness: float
 
 
+@capture_constructor_config
 class BatAlgorithm:
     """Simple yet expressive implementation of the Bat Algorithm."""
 
