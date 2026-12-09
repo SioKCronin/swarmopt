@@ -130,6 +130,22 @@ class TestNaNObjective:
         assert s.best_pos is not None
         assert s.best_cost == float("inf")
 
+    def test_length_one_array_nan_is_not_best_cost(self):
+        s = _swarm(obj_func=lambda x: np.array([float("nan")]))
+        s.optimize()
+        assert s.best_pos is not None
+        assert s.best_cost == float("inf")
+
+    def test_length_one_array_cost_becomes_scalar(self):
+        s = _swarm(obj_func=lambda x: np.array([float(np.sum(x ** 2))]))
+        s.optimize()
+        assert isinstance(s.best_cost, float)
+        assert np.isfinite(s.best_cost)
+
+    def test_single_objective_rejects_vector_cost(self):
+        with pytest.raises(ValueError, match="return a scalar cost"):
+            _swarm(obj_func=lambda x: np.array([1.0, 2.0]))
+
     def test_nan_region_is_avoided(self):
         def half_nan(x):
             return float("nan") if x[0] > 0 else float(np.sum(x ** 2))
