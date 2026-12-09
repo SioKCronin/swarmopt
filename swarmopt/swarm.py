@@ -540,12 +540,16 @@ class Swarm:
         return base_cost + 10.0 * penalty_factor * (1.0 + abs(base_cost))
 
     def _raw_cost(self, position):
-        """Objective value with NaN mapped to +inf, so it never wins a comparison."""
+        """Scalar objective value with NaN mapped to +inf, so it never wins."""
         value = self.obj_func(position)
-        if np.ndim(value) == 0:
-            value = float(value)
-            if np.isnan(value):
-                return float('inf')
+        value = np.asarray(value)
+        if self.multiobjective and value.size != 1:
+            return value
+        if value.size != 1:
+            raise ValueError("single-objective optimization requires obj_func to return a scalar cost")
+        value = float(value.reshape(()))
+        if np.isnan(value):
+            return float('inf')
         return value
 
     def _cost(self, position):
