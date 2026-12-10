@@ -120,6 +120,18 @@ class TestRespectPenalty:
                  for r in (0.9, 0.5, 0.1)]
         assert costs[0] < costs[1] < costs[2]
 
+    def test_single_3d_delegate_position_is_valid(self):
+        target = np.array([0.0, 0.0, 0.0])
+        s = _swarm(
+            dims=3,
+            target_position=target,
+            respect_boundary=2.0,
+            n_delegates=1,
+            delegate_spread="uniform",
+        )
+        assert len(s.delegate_positions) == 1
+        assert np.isclose(np.linalg.norm(s.delegate_positions[0] - target), 2.0)
+
 
 # -- NaN objectives -----------------------------------------------------------
 
