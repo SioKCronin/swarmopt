@@ -11,6 +11,13 @@ import numpy as np
 from .._random import get_rng
 from typing import List, Tuple, Callable, Optional
 
+
+def _search_bounds(bounds: Tuple[float, float]) -> Tuple[float, float]:
+    if isinstance(bounds, (list, tuple)) and len(bounds) == 2:
+        return float(bounds[0]), float(bounds[1])
+    return -5.0, 5.0
+
+
 class CooperativeSwarm:
     """
     A single swarm in the cooperative PSO system
@@ -60,14 +67,15 @@ class CooperativeSwarm:
     def initialize_particles(self, full_dim: int):
         """Initialize particles for this swarm's dimensions"""
         self.particles = []
+        lo, hi = _search_bounds(self.velocity_clamp)
         for i in range(self.n_particles):
             # Initialize position for this swarm's dimensions
-            pos = get_rng().uniform(-5, 5, len(self.dimensions))
+            pos = get_rng().uniform(lo, hi, len(self.dimensions))
             particle = CooperativeParticle(pos, self.dimensions, self.velocity_clamp)
             particle.swarm_id = self.swarm_id
             
             # Initialize particle cost
-            full_pos = get_rng().uniform(-5, 5, full_dim)
+            full_pos = get_rng().uniform(lo, hi, full_dim)
             full_pos[self.dimensions] = pos
             particle.best_cost = self.obj_func(full_pos)
             
@@ -241,9 +249,10 @@ class CPSO:
             self.swarms.append(swarm)
         
         # Global best tracking
-        self.global_best_pos = get_rng().uniform(-5, 5, total_dimensions)
+        lo, hi = _search_bounds(velocity_clamp)
+        self.global_best_pos = get_rng().uniform(lo, hi, total_dimensions)
         self.global_best_cost = float('inf')
-        self.global_context = get_rng().uniform(-5, 5, total_dimensions)
+        self.global_context = get_rng().uniform(lo, hi, total_dimensions)
         
         # Communication history
         self.communication_history = []
