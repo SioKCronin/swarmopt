@@ -85,6 +85,18 @@ class TestSearchBox:
         s.optimize()
         assert np.all(s.best_pos >= BOUNDS[0]) and np.all(s.best_pos <= BOUNDS[1])
 
+    def test_cpso_initial_context_uses_the_requested_search_box(self):
+        s = _swarm(
+            algo="cpso",
+            obj_func=lambda x: float(np.sum(np.asarray(x) ** 2)),
+            dims=3,
+            epochs=3,
+            n_particles=8,
+            velocity_clamp=(10.0, 20.0),
+        )
+        s.optimize()
+        assert np.all(s.best_pos >= 10.0) and np.all(s.best_pos <= 20.0)
+
     @pytest.mark.parametrize("strategy", sorted(VARIATION_STRATEGIES))
     def test_variation_cannot_push_particles_out(self, strategy):
         # Most variation operators ignore the bounds, so the clip has to come
