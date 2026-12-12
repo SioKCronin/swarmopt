@@ -17,6 +17,14 @@ Vector = List[float]
 Objective = Callable[[Sequence[float]], float]
 
 
+def finite_fitness(objective: Objective, position: Sequence[float]) -> float:
+    """Evaluate a single-objective function, making invalid values non-winning."""
+    value = float(objective(position))
+    if not math.isfinite(value):
+        return math.inf
+    return value
+
+
 def sphere(position: Sequence[float]) -> float:
     """Sphere function. Global minimum is 0 at the origin."""
     return sum(x * x for x in position)
@@ -83,10 +91,7 @@ class PopulationOptimizer:
         return [self.clamp_scalar(float(position[i]), i) for i in range(self.dimension)]
 
     def evaluate(self, position: Sequence[float]) -> float:
-        value = float(self.objective(list(position)))
-        if math.isnan(value) or math.isinf(value):
-            return 1e12
-        return value
+        return finite_fitness(self.objective, position)
 
     def consider(self, position: Sequence[float], fitness: float) -> None:
         if fitness < self.best_fitness:

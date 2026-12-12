@@ -867,6 +867,7 @@ class Swarm:
 
     def _nio_optimizer(self):
         """Build the swarmopt.nio optimizer this swarm stands for."""
+        from .nio.base import finite_fitness
         from .nio.registry import get_optimizer
         if isinstance(self.seed, (int, np.integer)) and not isinstance(self.seed, bool):
             seed = int(self.seed)
@@ -879,7 +880,7 @@ class Swarm:
         func = self.obj_func
 
         def objective(position):
-            return func(np.asarray(position, dtype=float))
+            return finite_fitness(func, np.asarray(position, dtype=float))
 
         # A stable name for checkpoint fingerprints: the caller's function.
         objective.__module__ = getattr(func, "__module__", "?")

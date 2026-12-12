@@ -9,6 +9,7 @@ import pytest
 
 import swarmopt
 from swarmopt import Swarm
+from swarmopt.nio.base import PopulationOptimizer
 from swarmopt.nio.compare import budgeted_run
 from swarmopt.nio.contract import StateError, drive, snapshot
 from swarmopt.nio.registry import FAMILIES, FAMILY_NAMES, OPTIMIZERS, by_family, family
@@ -41,6 +42,25 @@ class Interrupt(Exception):
 def build(name, seed=7):
     return OPTIMIZERS[name](objective=rastrigin, bounds=[(-5.12, 5.12)] * 3,
                             population_size=10, seed=seed)
+
+
+def test_nio_nonfinite_fitness_cannot_beat_large_valid_costs():
+    optimizer = PopulationOptimizer(
+        objective=lambda x: float("nan") if x[0] == 0.0 else 1e15,
+        bounds=[(0.0, 1.0)],
+        population_size=1,
+        seed=0,
+    )
+
+    valid = optimizer.evaluate([1.0])
+    invalid = optimizer.evaluate([0.0])
+    assert valid == 1e15
+    assert invalid == math.inf
+
+    optimizer.consider([1.0], valid)
+    optimizer.consider([0.0], invalid)
+    assert optimizer.best_position == [1.0]
+    assert optimizer.best_fitness == 1e15
 
 
 @pytest.mark.parametrize("name", sorted(OPTIMIZERS))
@@ -143,6 +163,28 @@ def test_swarm_nio_run_is_reproducible():
     b.optimize()
     assert a.best_cost == b.best_cost
     np.testing.assert_array_equal(a.best_pos, b.best_pos)
+
+
+def test_swarm_nio_nonfinite_objective_does_not_win_with_large_valid_costs():
+    def large_with_invalid_hole(x):
+        x = np.asarray(x, dtype=float)
+        if np.linalg.norm(x) < 0.9:
+            return float("nan")
+        return 1e15 + float(np.sum(x * x))
+
+    swarm = make_swarm(
+        "gwo",
+        obj_func=large_with_invalid_hole,
+        velocity_clamp=(-1.0, 1.0),
+        n_particles=30,
+        epochs=20,
+        seed=1,
+    )
+    swarm.optimize()
+
+    assert math.isfinite(swarm.best_cost)
+    assert swarm.best_cost > 1e12
+    assert math.isfinite(large_with_invalid_hole(swarm.best_pos))
 
 
 def test_swarm_seed_sequence_is_reproducible():
