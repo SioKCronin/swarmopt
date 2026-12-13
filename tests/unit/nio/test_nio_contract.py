@@ -12,6 +12,7 @@ from swarmopt import Swarm
 from swarmopt.nio.compare import budgeted_run
 from swarmopt.nio.contract import StateError, drive, snapshot
 from swarmopt.nio.registry import FAMILIES, FAMILY_NAMES, OPTIMIZERS, by_family, family
+from swarmopt.nio.water_cycle import LiquidType, WaterBody, WaterCycleAlgorithm
 from swarmopt.persist import CheckpointMismatch, decode, encode
 
 
@@ -105,6 +106,50 @@ def test_budgeted_run_respects_the_budget():
         _, value, used = budgeted_run(name, rastrigin, [(-5.12, 5.12)] * 3, 400, seed=1)
         assert used <= 400
         assert math.isfinite(value)
+
+
+def _one_dimensional_wca(**kwargs):
+    base = dict(
+        objective=lambda x: x[0],
+        bounds=[(-10.0, 10.0)],
+        population_size=3,
+        num_rivers=1,
+        evaporation_rate=1.0,
+        max_evaporation_distance=100.0,
+        flow_rate=0.0,
+        seed=1,
+    )
+    base.update(kwargs)
+    return WaterCycleAlgorithm(**base)
+
+
+def _set_wca_bodies(opt, *, sea, river, stream):
+    opt.sea = WaterBody([sea], sea, LiquidType.FRESH_WATER)
+    opt.rivers = [WaterBody([river], river, LiquidType.FRESH_WATER)]
+    opt.streams = [WaterBody([stream], stream, LiquidType.FRESH_WATER)]
+    opt.stream_assignments = [0]
+
+
+def test_wca_promotes_stream_best_before_evaporation():
+    opt = _one_dimensional_wca()
+    _set_wca_bodies(opt, sea=0.0, river=1.0, stream=-5.0)
+    opt._rain = lambda n: [WaterBody([9.0], 9.0, LiquidType.FRESH_WATER) for _ in range(n)]
+
+    opt.step()
+
+    assert opt.best_position == [-5.0]
+    assert opt.best_fitness == -5.0
+
+
+def test_wca_promotes_rain_candidate_before_returning():
+    opt = _one_dimensional_wca()
+    _set_wca_bodies(opt, sea=0.0, river=1.0, stream=2.0)
+    opt._rain = lambda n: [WaterBody([-5.0], -5.0, LiquidType.FRESH_WATER) for _ in range(n)]
+
+    opt.step()
+
+    assert opt.best_position == [-5.0]
+    assert opt.best_fitness == -5.0
 
 
 # ---------------------------------------------------------------- Swarm

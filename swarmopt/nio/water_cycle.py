@@ -177,16 +177,43 @@ class WaterCycleAlgorithm:
             
             all_bodies.append(WaterBody(position, fitness, liquid_type))
 
-        # Sort by fitness (best first)
-        all_bodies.sort(key=lambda w: w.fitness)
+        self._rank_bodies(all_bodies)
 
-        # Assign: sea (best), rivers (next best), streams (rest)
-        self.sea = all_bodies[0]
-        self.rivers = all_bodies[1 : 1 + self.num_rivers]
-        self.streams = all_bodies[1 + self.num_rivers :]
-
-        # Assign streams to rivers/sea based on fitness (roulette wheel selection)
+    def _rank_bodies(self, bodies: List[WaterBody]) -> None:
+        """Promote the best body to sea and rebuild river/stream roles."""
+        bodies = sorted(bodies, key=lambda w: w.fitness)
+        self.sea = bodies[0]
+        self.rivers = bodies[1 : 1 + self.num_rivers]
+        self.streams = bodies[1 + self.num_rivers :]
         self._assign_streams()
+
+    def _promote_best(self) -> bool:
+        """Keep ``sea`` as the best water body without reordering the rest."""
+        if self.sea is None:
+            return False
+        best = self.sea
+        best_role = "sea"
+        best_index = -1
+        for i, river in enumerate(self.rivers):
+            if river.fitness < best.fitness:
+                best = river
+                best_role = "river"
+                best_index = i
+        for i, stream in enumerate(self.streams):
+            if stream.fitness < best.fitness:
+                best = stream
+                best_role = "stream"
+                best_index = i
+        if best_role == "sea":
+            return False
+        old_sea = self.sea
+        self.sea = best
+        if best_role == "river":
+            self.rivers[best_index] = old_sea
+        else:
+            self.streams[best_index] = old_sea
+        self._assign_streams()
+        return True
 
     def _assign_streams(self) -> None:
         """Assign streams to rivers or sea using roulette wheel selection."""
@@ -328,6 +355,10 @@ class WaterCycleAlgorithm:
                 river.position, self.sea.position = self.sea.position, river.position
                 river.fitness, self.sea.fitness = self.sea.fitness, river.fitness
 
+        # A stream assigned directly to the sea, or any improved river, can
+        # become the best water body before evaporation/rain happens.
+        self._promote_best()
+
         # Phase 2: Evaporation and raining
         evaporated_streams = []
         evaporated_rivers = []
@@ -358,16 +389,15 @@ class WaterCycleAlgorithm:
         for idx in reversed(evaporated_streams):  # Reverse to maintain indices
             new_bodies = self._rain(1)
             self.streams[idx] = new_bodies[0]
-            # Reassign stream
-            self._assign_streams()
         
         # Replace evaporated rivers with rain
         for idx in reversed(evaporated_rivers):
             new_bodies = self._rain(1)
             self.rivers[idx] = new_bodies[0]
         
-        # Reassign all streams after evaporation
-        self._assign_streams()
+        # Rain can sample a new best candidate at the end of the step.
+        if not self._promote_best():
+            self._assign_streams()
 
     # ------------------------------------------------------------------
     # Shared step contract (see swarmopt.nio.contract): the driver sets
