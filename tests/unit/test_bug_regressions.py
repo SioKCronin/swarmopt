@@ -120,6 +120,21 @@ class TestRespectPenalty:
                  for r in (0.9, 0.5, 0.1)]
         assert costs[0] < costs[1] < costs[2]
 
+    def test_diversity_interventions_respect_boundary(self, monkeypatch):
+        s = self._bounded(sphere)
+
+        def move_to_target(*args, **kwargs):
+            return np.zeros(2)
+
+        monkeypatch.setattr("swarmopt.utils.variation.apply_variation", move_to_target)
+        s._apply_diversity_intervention(
+            {"recommended_intervention": "opposition_based", "stats": {}},
+            current_iter=0,
+        )
+
+        closest = min(np.linalg.norm(p.pos - s.target_position) for p in s.swarm)
+        assert closest >= s.respect_boundary
+
 
 # -- NaN objectives -----------------------------------------------------------
 
