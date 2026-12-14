@@ -1042,9 +1042,12 @@ class Swarm:
             # Increase variation strength for all particles
             self._increase_variation_strength()
 
-        # Variation operators don't all respect the bounds.
+        # Variation operators don't all respect the bounds or the hard
+        # standoff constraint enforced by per-particle updates.
         for particle in self.swarm:
             np.clip(particle.pos, self.val_min, self.val_max, out=particle.pos)
+            if self.use_respect_boundary:
+                particle.pos = particle._enforce_respect_boundary(particle.pos)
     
     def _restart_worst_particles(self, restart_ratio: float):
         """Restart worst performing particles"""
