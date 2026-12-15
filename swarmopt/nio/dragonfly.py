@@ -76,7 +76,12 @@ class DragonflyAlgorithm:
             fitness = self.objective(position)
             self.population.append(Dragonfly(position=position, step_vector=step_vector, fitness=fitness))
 
-        self.best = min(self.population, key=lambda d: d.fitness)
+        initial_best = min(self.population, key=lambda d: d.fitness)
+        self.best = Dragonfly(
+            position=initial_best.position[:],
+            step_vector=initial_best.step_vector[:],
+            fitness=initial_best.fitness,
+        )
         self.worst = max(self.population, key=lambda d: d.fitness)
         self._previous_best_position = self.best.position[:] if self.best else None
 
@@ -190,7 +195,13 @@ class DragonflyAlgorithm:
             dragonfly.position = updated_positions[i]
             dragonfly.fitness = self.objective(dragonfly.position)
 
-        self.best = min(self.population, key=lambda d: d.fitness)
+        current_best = min(self.population, key=lambda d: d.fitness)
+        if current_best.fitness < self.best.fitness:
+            self.best = Dragonfly(
+                position=current_best.position[:],
+                step_vector=current_best.step_vector[:],
+                fitness=current_best.fitness,
+            )
         self.worst = max(self.population, key=lambda d: d.fitness)
         self._previous_best_position = prey_position
 

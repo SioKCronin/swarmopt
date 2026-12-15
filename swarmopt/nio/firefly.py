@@ -87,7 +87,8 @@ class FireflyAlgorithm:
             firefly = Firefly(position, intensity)
             self.population.append(firefly)
         
-        self.best = min(self.population, key=lambda f: f.intensity)
+        initial_best = min(self.population, key=lambda f: f.intensity)
+        self.best = Firefly(initial_best.position[:], initial_best.intensity)
 
     # ------------------------------------------------------------------
     def _attractiveness(self, distance: float) -> float:
