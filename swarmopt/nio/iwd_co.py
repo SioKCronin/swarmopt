@@ -222,7 +222,14 @@ class IWDCO:
             drop = WaterDrop(position, velocity, soil, liquid_type, fitness)
             self.population.append(drop)
 
-        self.best = min(self.population, key=lambda d: d.fitness)
+        initial_best = min(self.population, key=lambda d: d.fitness)
+        self.best = WaterDrop(
+            position=initial_best.position[:],
+            velocity=initial_best.velocity[:],
+            soil=initial_best.soil.copy(),
+            liquid_type=initial_best.liquid_type,
+            fitness=initial_best.fitness,
+        )
 
     # ------------------------------------------------------------------
     def _update_velocity(self, drop: WaterDrop, target_position: Sequence[float]) -> None:

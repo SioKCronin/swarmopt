@@ -22,15 +22,7 @@ ALGOS = sorted(swarmopt.algorithms())
 CALLBACK_ALGOS = [a for a in ALGOS if a not in ("cpso", "hhoa")]
 CORE_LOOP = ["global", "local", "unified", "sa"]
 
-# Known bug: these report the best of the current population, not the best
-# found so far, so a run can end worse than it was earlier. Strict, so a fix
-# shows up as an unexpected pass.
-LOSES_BEST = {"da", "fa", "iwdco"}
 
-
-def _known(algos, broken, reason):
-    return [pytest.param(a, marks=pytest.mark.xfail(strict=True, reason=reason))
-            if a in broken else a for a in algos]
 LO, HI = -5.12, 5.12
 
 
@@ -71,7 +63,7 @@ def test_result_is_finite(algo, finished_runs):
     assert np.all(np.isfinite(s.best_pos))
 
 
-@pytest.mark.parametrize("algo", _known(CALLBACK_ALGOS, LOSES_BEST, "loses its best-so-far"))
+@pytest.mark.parametrize("algo", CALLBACK_ALGOS)
 def test_best_so_far_never_gets_worse(algo):
     s = _swarm(algo, epochs=15)
     history = []
@@ -83,7 +75,7 @@ def test_best_so_far_never_gets_worse(algo):
     assert all(b <= a for a, b in zip(history, history[1:]))
 
 
-@pytest.mark.parametrize("algo", _known(ALGOS, {"da"}, "loses its best-so-far"))
+@pytest.mark.parametrize("algo", ALGOS)
 def test_does_better_than_its_starting_population(algo):
     # Not a quality bar: only that the run moved at all on an easy problem.
     s = _swarm(algo, obj=sphere, epochs=30, n=15)
