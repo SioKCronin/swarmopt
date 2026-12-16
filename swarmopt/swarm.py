@@ -287,6 +287,12 @@ class Swarm:
                     raise ValueError("respect_boundary must be a positive, finite distance")
                 self.respect_boundary = float(respect_boundary)
             self.use_respect_boundary = True
+
+            if self.algo == 'cpso' or self.hhoa_enabled or self.ppso_enabled:
+                raise ValueError(
+                    "target_position/respect_boundary is supported only by "
+                    "algo 'global', 'local', 'unified', and 'sa'; delegated "
+                    "optimizers cannot enforce the keep-out boundary")
             
             # Generate delegate positions if requested
             if n_delegates > 0:

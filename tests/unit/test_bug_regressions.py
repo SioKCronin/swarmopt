@@ -120,6 +120,16 @@ class TestRespectPenalty:
                  for r in (0.9, 0.5, 0.1)]
         assert costs[0] < costs[1] < costs[2]
 
+    @pytest.mark.parametrize("kwargs", [
+        dict(algo="cpso"),
+        dict(algo="hhoa"),
+        dict(algo="ppso"),
+        dict(ppso_enabled=True),
+    ])
+    def test_boundary_rejects_delegated_optimizers(self, kwargs):
+        with pytest.raises(ValueError, match="cannot enforce the keep-out boundary"):
+            _swarm(dims=2, target_position=[0.0, 0.0], respect_boundary=1.0, **kwargs)
+
 
 # -- NaN objectives -----------------------------------------------------------
 
