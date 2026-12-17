@@ -86,16 +86,18 @@ class BatAlgorithm:
         for i in range(self.dimension):
             bat.velocity[i] += (bat.position[i] - best_position[i]) * bat.frequency
 
-    def _move(self, bat: Bat) -> None:
+    def _move(self, bat: Bat) -> Vector:
+        position = bat.position[:]
         for i, (lo, hi) in enumerate(self.bounds):
-            bat.position[i] += bat.velocity[i]
+            position[i] += bat.velocity[i]
             # Clamp within bounds
-            if bat.position[i] < lo:
-                bat.position[i] = lo
+            if position[i] < lo:
+                position[i] = lo
                 bat.velocity[i] = 0
-            elif bat.position[i] > hi:
-                bat.position[i] = hi
+            elif position[i] > hi:
+                position[i] = hi
                 bat.velocity[i] = 0
+        return position
 
     def _local_search(self, bat: Bat, best_position: Sequence[float]) -> Vector:
         epsilon = 1e-6
@@ -112,12 +114,12 @@ class BatAlgorithm:
         for bat in self.population:
             self._update_frequency(bat)
             self._update_velocity(bat, best_position)
-            self._move(bat)
+            moved_position = self._move(bat)
 
             if self.random.random() > bat.pulse_rate:
                 candidate_position = self._local_search(bat, best_position)
             else:
-                candidate_position = bat.position[:]
+                candidate_position = moved_position
 
             candidate_fitness = self.objective(candidate_position)
 
