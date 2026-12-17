@@ -7,6 +7,7 @@ import math
 import pytest
 
 from swarmopt.nio.base import sphere
+from swarmopt.nio.bat import BatAlgorithm
 from swarmopt.nio.motion import boids_step, vicsek_step
 from swarmopt.nio.pathfinding import AntColonyPath, OccupancyGrid, RiverFormationDynamics
 from swarmopt.nio.registry import OPTIMIZERS
@@ -41,6 +42,15 @@ def test_canonical_optimizers_improve_on_sphere(name):
     assert math.isfinite(value)
     assert value < initial * 0.25
     assert _in_bounds(position, bounds)
+
+
+def test_bat_rejected_moves_keep_fitness_with_position():
+    optimizer = BatAlgorithm(objective=sphere, bounds=[(-5.0, 5.0)] * 2,
+                             population_size=8, seed=0)
+    optimizer.initialise()
+    optimizer.step()
+    for bat in optimizer.population:
+        assert bat.fitness == pytest.approx(sphere(bat.position))
 
 
 def test_boids_and_vicsek_keep_group_size():
