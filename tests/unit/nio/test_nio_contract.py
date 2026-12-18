@@ -113,6 +113,10 @@ def np_rastrigin(x):
     return float(10 * len(x) + np.sum(x * x - 10 * np.cos(2 * np.pi * x)))
 
 
+def np_sphere(x):
+    return float(np.sum(np.asarray(x) ** 2))
+
+
 def make_swarm(algo, **kw):
     base = dict(n_particles=12, dims=3, c1=2.0, c2=2.0, w=0.9, epochs=15,
                 obj_func=np_rastrigin, algo=algo, velocity_clamp=(-5.12, 5.12), seed=3)
@@ -143,6 +147,14 @@ def test_swarm_nio_run_is_reproducible():
     b.optimize()
     assert a.best_cost == b.best_cost
     np.testing.assert_array_equal(a.best_pos, b.best_pos)
+
+
+def test_swarm_bat_keeps_shifted_box_candidates_feasible():
+    swarm = make_swarm("bat", obj_func=np_sphere, velocity_clamp=(10.0, 20.0), seed=0)
+    swarm.optimize()
+    assert np.all(swarm.best_pos >= 10.0)
+    assert np.all(swarm.best_pos <= 20.0)
+    assert swarm.best_cost == pytest.approx(np_sphere(swarm.best_pos))
 
 
 def test_swarm_seed_sequence_is_reproducible():
