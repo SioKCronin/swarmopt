@@ -97,10 +97,19 @@ class BatAlgorithm:
                 bat.position[i] = hi
                 bat.velocity[i] = 0
 
+    def _clamp(self, position: Sequence[float]) -> Vector:
+        return [
+            min(max(float(position[i]), lo), hi)
+            for i, (lo, hi) in enumerate(self.bounds)
+        ]
+
     def _local_search(self, bat: Bat, best_position: Sequence[float]) -> Vector:
         epsilon = 1e-6
         scale = sum(abs(x) for x in best_position) / self.dimension + epsilon
-        return [best_position[i] + (self.random.random() - 0.5) * scale for i in range(self.dimension)]
+        return self._clamp([
+            best_position[i] + (self.random.random() - 0.5) * scale
+            for i in range(self.dimension)
+        ])
 
     # ------------------------------------------------------------------
     def step(self) -> None:
