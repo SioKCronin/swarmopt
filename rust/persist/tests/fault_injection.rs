@@ -263,11 +263,11 @@ fn writer_reopens_damaged_log() {
     assert_eq!(recs.len(), 121);
 }
 
-/// A damaged header on the segment being appended to: quarantine it, start a
-/// new segment, and never reuse a sequence number.
+/// A damaged header on the segment being appended to: preserve the intact
+/// records for readers, start a new segment, and never reuse a sequence number.
 #[test]
-fn damaged_tail_header_is_quarantined() {
-    let d = TempDir::new("quarantine");
+fn damaged_tail_header_with_records_is_preserved() {
+    let d = TempDir::new("preserve-damaged-header");
     let cfg = small_cfg(1);
     write_n(d.path(), &cfg, 60);
     let copy = d.path().join("copy-0");
@@ -276,15 +276,20 @@ fn damaged_tail_header_is_quarantined() {
     b[3] ^= 0xFF;
     fs::write(&tail, b).unwrap();
     let mut w = LogWriter::open(d.path(), cfg).unwrap();
-    assert_eq!(w.recovery().quarantined_segments, 1);
+    assert_eq!(w.recovery().quarantined_segments, 0);
     assert_eq!(w.next_seq(), 61, "seq must not go backwards");
     w.append(1, b"new").unwrap();
     drop(w);
-    assert!(fs::read_dir(&copy).unwrap().any(|e| e
+    assert!(!fs::read_dir(&copy).unwrap().any(|e| e
         .unwrap()
         .file_name()
         .to_string_lossy()
         .ends_with(".quarantine")));
+    let (recs, stats) = read_log(d.path(), &opts()).unwrap();
+    assert_eq!(recs.len(), 61, "{stats:?}");
+    assert!(recs.iter().zip(1..).all(|(r, s)| r.seq == s));
+    assert_eq!(recs.last().unwrap().payload, b"new");
+    assert_eq!(stats.missing_seqs, 0);
 }
 
 /// Arbitrary bytes posing as segments: the reader must never panic or

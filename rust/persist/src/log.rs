@@ -459,15 +459,30 @@ impl ReplicaWriter {
                 None => {
                     // Still learn the highest sequence number in it, so new
                     // records never reuse a number that exists on disk.
-                    let scan = scan_records(&buf, 0, cfg.max_record_bytes);
+                    let scan = scan_records(
+                        &buf,
+                        SEGMENT_HEADER_LEN.min(buf.len()),
+                        cfg.max_record_bytes,
+                    );
                     if let Some(m) = scan.records.iter().map(|r| r.seq).max() {
                         max_seq = max_seq.max(m);
                     }
-                    let mut q = path.clone().into_os_string();
-                    q.push(".quarantine");
-                    fs::rename(&path, &q)?;
-                    fsutil::sync_dir(&dir)?;
-                    report.quarantined_segments += 1;
+                    if scan.records.is_empty() {
+                        let mut q = path.clone().into_os_string();
+                        q.push(".quarantine");
+                        fs::rename(&path, &q)?;
+                        fsutil::sync_dir(&dir)?;
+                        report.quarantined_segments += 1;
+                    } else {
+                        // A damaged header does not make the records after it
+                        // unreadable: keep the file where read_log can scan it.
+                        segments.push(Segment {
+                            index,
+                            first_seq: None,
+                            path,
+                            len: buf.len() as u64,
+                        });
+                    }
                     tail_dropped |= is_last;
                 }
             }
