@@ -96,6 +96,54 @@ class TestEncoding(unittest.TestCase):
                 persist.decode(raw)
 
 
+class TestCheckpointFingerprint(unittest.TestCase):
+    def test_core_checkpoint_fingerprint_includes_non_integer_seed_state(self):
+        pairs = (
+            (np.random.SeedSequence(1), np.random.SeedSequence(2)),
+            (np.random.default_rng(1), np.random.default_rng(2)),
+        )
+        for first_seed, second_seed in pairs:
+            with self.subTest(seed_type=type(first_seed).__name__):
+                cfg = {**BASE, "seed": first_seed}
+                other = {**BASE, "seed": second_seed}
+
+                first = persist.fingerprint(Swarm(**cfg)._checkpoint_config())
+                second = persist.fingerprint(Swarm(**other)._checkpoint_config())
+
+                self.assertNotEqual(first, second)
+
+    def test_core_checkpoint_fingerprint_includes_callable_code_and_closure(self):
+        def objective(offset):
+            return lambda x: flaky_rastrigin(x) + offset
+
+        class OffsetObjective:
+            def __init__(self, offset):
+                self.offset = offset
+
+            def __call__(self, x):
+                return flaky_rastrigin(x) + self.offset
+
+        pairs = (
+            (objective(0.0), objective(100.0)),
+            (OffsetObjective(0.0), OffsetObjective(100.0)),
+        )
+        for first_func, second_func in pairs:
+            with self.subTest(callable_type=type(first_func).__name__):
+                base = {**BASE, "obj_func": first_func}
+                shifted = {**BASE, "obj_func": second_func}
+
+                first = persist.fingerprint(Swarm(**base)._checkpoint_config())
+                second = persist.fingerprint(Swarm(**shifted)._checkpoint_config())
+
+                self.assertNotEqual(first, second)
+
+    def test_core_checkpoint_fingerprint_is_stable_for_same_config(self):
+        first = persist.fingerprint(Swarm(**BASE)._checkpoint_config())
+        second = persist.fingerprint(Swarm(**BASE)._checkpoint_config())
+
+        self.assertEqual(first, second)
+
+
 @needs_store
 class TestResume(unittest.TestCase):
     def setUp(self):

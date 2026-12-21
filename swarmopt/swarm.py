@@ -1,5 +1,10 @@
-import numpy as np
+import functools
+import hashlib
+import marshal
 import timeit
+import types
+
+import numpy as np
 
 try:
     from ._random import make_rng, using_rng
@@ -44,6 +49,167 @@ INERTIA_FUNCS = ('constant', 'linear', 'chaotic', 'random', 'adaptive',
 VELOCITY_CLAMP_FUNCS = ('none', 'basic', 'adaptive', 'exponential', 'sigmoid',
                         'random', 'chaotic', 'dimension_wise', 'soft', 'hybrid',
                         'convergence_based')
+
+
+def _value_digest(value):
+    """Hash arbitrary Python values without storing their contents in checkpoints."""
+    digest = hashlib.sha256()
+    seen = set()
+
+    def add(item, depth=0):
+        if depth > 8:
+            digest.update(f"<max-depth:{type(item).__module__}.{type(item).__qualname__}>".encode())
+            return
+        if item is None or isinstance(item, (bool, int, float, str)):
+            digest.update(repr((type(item).__name__, item)).encode())
+            return
+        if isinstance(item, np.generic):
+            add(item.item(), depth + 1)
+            return
+        if isinstance(item, np.ndarray):
+            array = np.ascontiguousarray(item)
+            digest.update(b"ndarray")
+            digest.update(str(array.dtype).encode())
+            digest.update(repr(array.shape).encode())
+            digest.update(array.tobytes())
+            return
+        ident = id(item)
+        if ident in seen:
+            digest.update(b"<cycle>")
+            return
+        if isinstance(item, (list, tuple)):
+            seen.add(ident)
+            digest.update(type(item).__name__.encode())
+            digest.update(str(len(item)).encode())
+            for value in item:
+                add(value, depth + 1)
+            seen.remove(ident)
+            return
+        if isinstance(item, dict):
+            seen.add(ident)
+            digest.update(b"dict")
+            for key in sorted(item, key=repr):
+                add(key, depth + 1)
+                add(item[key], depth + 1)
+            seen.remove(ident)
+            return
+        callable_digest = _callable_digest(item)
+        if callable_digest is not None:
+            digest.update(b"callable")
+            digest.update(callable_digest.encode())
+            return
+        digest.update(f"{type(item).__module__}.{type(item).__qualname__}:{repr(item)}".encode())
+
+    add(value)
+    return digest.hexdigest()
+
+
+def _callable_digest(func):
+    """Return a content hash for Python callables, or None for opaque builtins."""
+    target = func.__func__ if isinstance(func, types.MethodType) else func
+    if not isinstance(target, types.FunctionType):
+        call = getattr(target, "__call__", None)
+        if isinstance(call, types.MethodType):
+            target = call.__func__
+        elif isinstance(call, types.FunctionType):
+            target = call
+        else:
+            return None
+    code = getattr(target, "__code__", None)
+    if code is None:
+        return None
+
+    digest = hashlib.sha256()
+    digest.update(marshal.dumps(code))
+    digest.update(_value_digest(getattr(target, "__defaults__", None)).encode())
+    digest.update(_value_digest(getattr(target, "__kwdefaults__", None)).encode())
+    closure = getattr(target, "__closure__", None)
+    if closure:
+        closure_values = []
+        for cell in closure:
+            try:
+                closure_values.append(cell.cell_contents)
+            except ValueError:
+                closure_values.append("<empty-cell>")
+        digest.update(_value_digest(closure_values).encode())
+    return digest.hexdigest()
+
+
+def _plain_config_value(value):
+    if isinstance(value, np.generic):
+        return value.item()
+    if isinstance(value, np.ndarray):
+        return value.tolist()
+    if isinstance(value, tuple):
+        return tuple(_plain_config_value(item) for item in value)
+    if isinstance(value, list):
+        return [_plain_config_value(item) for item in value]
+    if isinstance(value, dict):
+        return {str(key): _plain_config_value(item) for key, item in value.items()}
+    return value
+
+
+def _checkpoint_seed_config(seed):
+    """Stable, serializable identity for the seed supplied by the caller."""
+    if seed is None:
+        return {"type": "None"}
+    if isinstance(seed, (int, np.integer)) and not isinstance(seed, (bool, np.bool_)):
+        return {"type": "int", "value": int(seed)}
+    if isinstance(seed, np.random.SeedSequence):
+        return {"type": "SeedSequence", "state": _plain_config_value(seed.state)}
+    if isinstance(seed, np.random.Generator):
+        return {
+            "type": "Generator",
+            "bit_generator": type(seed.bit_generator).__name__,
+            "state_hash": _value_digest(seed.bit_generator.state),
+        }
+    return {
+        "type": f"{type(seed).__module__}.{type(seed).__qualname__}",
+        "state_hash": _value_digest(seed),
+    }
+
+
+def _callable_state_digest(func):
+    """Hash constructor/state data for callable objects without storing it."""
+    if isinstance(func, (types.FunctionType, types.MethodType)):
+        return None
+    if isinstance(func, functools.partial):
+        return _value_digest({
+            "func_name": _callable_name(func.func),
+            "func_code_hash": _callable_digest(func.func),
+            "args": func.args,
+            "keywords": func.keywords or {},
+        })
+
+    state = {}
+    if hasattr(func, "__dict__"):
+        state["dict"] = dict(vars(func))
+    for cls in type(func).__mro__:
+        slots = getattr(cls, "__slots__", ())
+        if isinstance(slots, str):
+            slots = (slots,)
+        for slot in slots:
+            key = f"slot:{slot}"
+            if slot in ("__dict__", "__weakref__") or key in state:
+                continue
+            if hasattr(func, slot):
+                state[key] = getattr(func, slot)
+    if state:
+        return _value_digest(state)
+    return _value_digest(func) if _callable_digest(func) is None else None
+
+
+def _callable_name(func):
+    named = func if hasattr(func, "__qualname__") else type(func)
+    return f"{getattr(named, '__module__', '?')}.{named.__qualname__}"
+
+
+def _checkpoint_callable_config(func):
+    return {
+        "name": _callable_name(func),
+        "code_hash": _callable_digest(func),
+        "state_hash": _callable_state_digest(func),
+    }
 
 
 def _check_config(n_particles, dims, epochs, velocity_clamp, inertia_func,
@@ -202,6 +368,8 @@ class Swarm:
         _check_config(n_particles, dims, epochs, velocity_clamp, inertia_func,
                       velocity_clamp_func)
 
+        self._seed_config = _checkpoint_seed_config(seed)
+        self._obj_func_config = _checkpoint_callable_config(obj_func)
         self.seed = seed
         self.rng = make_rng(seed)
 
@@ -684,11 +852,8 @@ class Swarm:
     def _checkpoint_config(self):
         from . import __version__
         cfg = {k: getattr(self, k) for k in self._CONFIG_KEYS}
-        func = self.obj_func
-        # Name, not identity: a callable object is named by its class.
-        named = func if hasattr(func, "__qualname__") else type(func)
-        cfg["obj_func"] = f"{getattr(named, '__module__', '?')}.{named.__qualname__}"
-        cfg["seed"] = self.seed if isinstance(self.seed, int) else type(self.seed).__name__
+        cfg["obj_func"] = self._obj_func_config
+        cfg["seed"] = self._seed_config
         cfg["swarmopt_version"] = __version__
         return cfg
 
