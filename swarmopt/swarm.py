@@ -286,6 +286,10 @@ class Swarm:
                 if not np.isfinite(respect_boundary) or respect_boundary <= 0:
                     raise ValueError("respect_boundary must be a positive, finite distance")
                 self.respect_boundary = float(respect_boundary)
+            if self._farthest_box_point_from_target_distance() < self.respect_boundary:
+                raise ValueError(
+                    "respect_boundary leaves no in-bounds position outside the target keep-out zone"
+                )
             self.use_respect_boundary = True
             
             # Generate delegate positions if requested
@@ -362,6 +366,15 @@ class Swarm:
 
     def shape(self):
         return [self.n_particles, self.dims]
+
+    def _farthest_box_point_from_target(self):
+        """The in-bounds point farthest from target_position in the search box."""
+        lower_distance = np.abs(self.target_position - self.val_min)
+        upper_distance = np.abs(self.val_max - self.target_position)
+        return np.where(lower_distance >= upper_distance, self.val_min, self.val_max).astype(float)
+
+    def _farthest_box_point_from_target_distance(self):
+        return np.linalg.norm(self._farthest_box_point_from_target() - self.target_position)
     
     def _generate_delegate_positions(self):
         """
@@ -1288,11 +1301,14 @@ class Particle:
     
     def _enforce_respect_boundary(self, position: np.ndarray) -> np.ndarray:
         """
-        Enforce respect boundary constraint: push particles outside boundary.
+        Enforce respect boundary constraint while staying inside the search box.
         
         If a particle is inside the respect boundary, move it to slightly outside
         the boundary surface (on the line from target to particle position) to
-        account for floating point precision errors.
+        account for floating point precision errors. When the target is near the
+        search-box edge, that radial projection can leave the box; fall back to
+        the farthest in-bounds point so domain-constrained objectives never see
+        a coordinate outside the declared search space.
         
         Args:
             position: Current particle position
@@ -1305,6 +1321,8 @@ class Particle:
         # in subsequent calculations (velocity updates, etc.)
         SAFETY_MARGIN = 1e-6
         safe_boundary = self.swarm.respect_boundary + SAFETY_MARGIN
+        position = np.asarray(position, dtype=float)
+        position = np.clip(position, self.swarm.val_min, self.swarm.val_max)
         
         distance_to_target = np.linalg.norm(position - self.swarm.target_position)
         
@@ -1343,7 +1361,15 @@ class Particle:
                 correction_direction /= np.linalg.norm(correction_direction)
             adjusted_position = self.swarm.target_position + safe_boundary * correction_direction
         
-        return adjusted_position
+        adjusted_position = np.clip(adjusted_position, self.swarm.val_min, self.swarm.val_max)
+        if np.linalg.norm(adjusted_position - self.swarm.target_position) >= self.swarm.respect_boundary:
+            return adjusted_position
+
+        fallback = self.swarm._farthest_box_point_from_target()
+        if np.linalg.norm(fallback - self.swarm.target_position) >= self.swarm.respect_boundary:
+            return fallback.copy()
+
+        raise RuntimeError("no in-bounds position can satisfy the respect boundary")
     
     def apply_variation(self, current_iter: int):
         """Apply variation to particle position"""

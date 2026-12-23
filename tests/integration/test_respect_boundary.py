@@ -125,7 +125,8 @@ def test_multiple_respect_distances():
             obj_func=distance_to_origin,
             algo='global',
             respect_boundary=respect_dist,
-            target_position=target
+            target_position=target,
+            velocity_clamp=(-6.0, 6.0),
         )
         
         swarm.optimize()

@@ -98,6 +98,29 @@ class TestSearchBox:
         assert positions.min() >= -1.0 and positions.max() <= 1.0
         assert np.all(np.abs(s.best_pos) <= 1.0)
 
+    def test_respect_boundary_near_box_edge_stays_in_bounds(self):
+        def bounded_domain(x):
+            x = np.asarray(x)
+            if np.any((x < 0.0) | (x > 1.0)):
+                raise AssertionError(f"objective saw out-of-bounds position {x}")
+            return float(np.sum((x - 0.8) ** 2))
+
+        s = _swarm(n_particles=5, dims=2, epochs=8, obj_func=bounded_domain,
+                   velocity_clamp=(0.0, 1.0), target_position=[0.05, 0.05],
+                   respect_boundary=0.2, seed=25)
+        seen = []
+        s.epoch_callback = lambda epoch, swarm: seen.extend(p.pos.copy() for p in swarm.swarm)
+        s.optimize()
+        positions = np.array(seen + [p.pos for p in s.swarm] + [s.best_pos])
+        assert positions.min() >= 0.0 and positions.max() <= 1.0
+        distances = np.linalg.norm(positions - np.array([0.05, 0.05]), axis=1)
+        assert distances.min() >= 0.2
+
+    def test_impossible_respect_boundary_is_rejected(self):
+        with pytest.raises(ValueError, match="respect_boundary leaves no in-bounds position"):
+            _swarm(dims=2, velocity_clamp=(0.0, 1.0), target_position=[0.5, 0.5],
+                   respect_boundary=1.0)
+
 
 # -- respect-boundary penalty -------------------------------------------------
 
