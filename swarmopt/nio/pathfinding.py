@@ -169,7 +169,10 @@ class AntColonyPath:
                     self.pheromone[cell] = self.pheromone.get(cell, 0.2) + deposit
         if best is not None:
             return best
-        return self._greedy()
+        path = self._greedy()
+        if path[-1] != self.goal:
+            raise RuntimeError("no path from start to goal")
+        return path
 
     def _greedy(self) -> List[Cell]:
         cell = self.start
@@ -255,7 +258,7 @@ class RiverFormationDynamics:
             return descended
         if self.best is not None:
             return self.best
-        return descended
+        raise RuntimeError("no path from start to goal")
 
     def _descend(self) -> List[Cell]:
         cell = self.start
