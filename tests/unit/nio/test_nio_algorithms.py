@@ -67,3 +67,11 @@ def test_ant_colony_and_river_formation_cross_a_gap():
         assert path[0] == start
         assert path[-1] == goal
         assert all(cell not in blocked for cell in path)
+
+
+@pytest.mark.parametrize("pathfinder", [AntColonyPath, RiverFormationDynamics])
+def test_pathfinders_reject_unreachable_goals(pathfinder):
+    blocked = {(row, 1) for row in range(3)}
+    grid = OccupancyGrid(3, 3, blocked)
+    with pytest.raises(RuntimeError, match="no path"):
+        pathfinder(grid, start=(1, 0), goal=(1, 2), iterations=3, seed=0).run()
